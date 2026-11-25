@@ -1,0 +1,301 @@
+<?php
+/**
+ * Perizinan repository — data access and lifecycle operations.
+ */
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/upload_helper.php';
+
+/**
+ * Validate and save a perizinan record (create or update).
+ *
+ * @param array<string, mixed> $data
+ * @param array<int, array>    $newFiles     Normalized $_FILES items
+ * @param array<int, int>      $removeFileIds IDs in bukti_dokumen to delete (edit mode)
+ * @param ?int                 $id           Existing record ID or null for insert
+ * @return array{ok:bool, id:?int, errors:array<string, string>}
+ */
+function perizinan_save(array $data, array $newFiles, array $removeFileIds = [], ?int $id = null): array
+{
+    $pdo = Database::getInstance()->getConnection();
+    $errors = [];
+
+    $nama = trim((string) ($data['nama'] ?? ''));
+    $nim = trim((string) ($data['nim'] ?? ''));
+    $tanggalIzin = trim((string) ($data['tanggal_izin'] ?? ''));
+    $tanggalAcara = trim((string) ($data['tanggal_acara'] ?? ''));
+    $alasan = trim((string) ($data['alasan'] ?? ''));
+
+    if ($nama === '') {
+        $errors['nama'] = 'Nama mahasiswa wajib diisi.';
+    } elseif (mb_strlen($nama) > 100) {
+        $errors['nama'] = 'Nama maksimal 100 karakter.';
+    }
+
+    if ($nim === '') {
+        $errors['nim'] = 'NIM mahasiswa wajib diisi.';
+    } elseif (mb_strlen($nim) > 20) {
+        $errors['nim'] = 'NIM maksimal 20 karakter.';
+    }
+
+    if ($tanggalIzin === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalIzin)) {
+        $errors['tanggal_izin'] = 'Tanggal izin tidak valid.';
+    }
+
+    if ($tanggalAcara === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalAcara)) {
+        $errors['tanggal_acara'] = 'Tanggal acara tidak valid.';
+    }
+
+    if ($alasan === '') {
+        $errors['alasan'] = 'Alasan izin wajib diisi.';
+    }
+
+    // Duplicate check: reject same NIM on the same event date
+    if ($nim !== '' && $tanggalAcara !== '') {
+        $dupSql = 'SELECT id, nama FROM perizinan WHERE nim = :nim AND tanggal_acara = :acara';
+        $params = ['nim' => $nim, 'acara' => $tanggalAcara];
+        if ($id !== null) {
+            $dupSql .= ' AND id != :id';
+            $params['id'] = $id;
+        }
+        $dupStmt = $pdo->prepare($dupSql . ' LIMIT 1');
+        $dupStmt->execute($params);
+        $dup = $dupStmt->fetch();
+        if ($dup !== false) {
+            $errors['nim'] = 'Mahasiswa dengan NIM ini sudah tercatat izin untuk tanggal acara tersebut.';
+        }
+    }
+
+    // Evidence file validation
+    $validatedUploads = [];
+    foreach ($newFiles as $file) {
+        if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
+        $v = validate_uploaded_file($file);
+        if (!$v['valid']) {
+            $errors['bukti'] = $v['error'] ?? 'File tidak valid.';
+            break;
+        }
+        $validatedUploads[] = ['file' => $file, 'ext' => $v['ext']];
+    }
+
+    // Count existing vs removed files
+    $existingFiles = [];
+    if ($id !== null) {
+        $fStmt = $pdo->prepare('SELECT id, path_file FROM bukti_dokumen WHERE perizinan_id = :id');
+        $fStmt->execute(['id' => $id]);
+        $existingFiles = $fStmt->fetchAll();
+    }
+
+    $existingRemainingCount = count($existingFiles);
+    if (!empty($removeFileIds)) {
+        foreach ($existingFiles as $ef) {
+            if (in_array((int) $ef['id'], $removeFileIds, true)) {
+                $existingRemainingCount--;
+            }
+        }
+    }
+
+    $finalCount = $existingRemainingCount + count($validatedUploads);
+    if ($finalCount <= 0 && !isset($errors['bukti'])) {
+        $errors['bukti'] = 'Minimal 1 file bukti dokumen harus tetap dilampirkan.';
+    }
+
+    if (!empty($errors)) {
+        return ['ok' => false, 'id' => null, 'errors' => $errors];
+    }
+
+    // Execute save in transaction
+    $pdo->beginTransaction();
+    $newStoredPaths = [];
+
+    try {
+        if ($id === null) {
+            $stmt = $pdo->prepare('INSERT INTO perizinan (nama, nim, tanggal_izin, tanggal_acara, alasan)
+                                   VALUES (:nama, :nim, :t_izin, :t_acara, :alasan)');
+            $stmt->execute([
+                'nama'    => $nama,
+                'nim'     => $nim,
+                't_izin'  => $tanggalIzin,
+                't_acara' => $tanggalAcara,
+                'alasan'  => $alasan,
+            ]);
+            $id = (int) $pdo->lastInsertId();
+        } else {
+            $stmt = $pdo->prepare('UPDATE perizinan
+                                   SET nama = :nama, nim = :nim, tanggal_izin = :t_izin,
+                                       tanggal_acara = :t_acara, alasan = :alasan
+                                   WHERE id = :id');
+            $stmt->execute([
+                'nama'    => $nama,
+                'nim'     => $nim,
+                't_izin'  => $tanggalIzin,
+                't_acara' => $tanggalAcara,
+                'alasan'  => $alasan,
+                'id'      => $id,
+            ]);
+        }
+
+        // Store new files
+        $insStmt = $pdo->prepare('INSERT INTO bukti_dokumen (perizinan_id, nama_file, path_file, ukuran, tipe)
+                                  VALUES (:pid, :nama, :path, :ukuran, :tipe)');
+
+        foreach ($validatedUploads as $item) {
+            $stored = store_uploaded_file($item['file'], $item['ext']);
+            $newStoredPaths[] = $stored['stored_name'];
+
+            $insStmt->execute([
+                'pid'    => $id,
+                'nama'   => (string) $item['file']['name'],
+                'path'   => $stored['stored_name'],
+                'ukuran' => $stored['ukuran'],
+                'tipe'   => $stored['tipe'],
+            ]);
+        }
+
+        // Remove deferred files
+        $filesToDeleteFromDisk = [];
+        if (!empty($removeFileIds)) {
+            $inClause = implode(',', array_map('intval', $removeFileIds));
+            $toDelete = $pdo->query("SELECT path_file FROM bukti_dokumen WHERE id IN ({$inClause}) AND perizinan_id = {$id}")->fetchAll();
+            foreach ($toDelete as $td) {
+                $filesToDeleteFromDisk[] = $td['path_file'];
+            }
+            $pdo->exec("DELETE FROM bukti_dokumen WHERE id IN ({$inClause}) AND perizinan_id = {$id}");
+        }
+
+        $pdo->commit();
+
+        // Physical deletion only after successful commit
+        foreach ($filesToDeleteFromDisk as $path) {
+            delete_stored_file($path);
+        }
+
+        return ['ok' => true, 'id' => $id, 'errors' => []];
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        // Clean up newly stored files if rollback occurs
+        foreach ($newStoredPaths as $stored) {
+            delete_stored_file($stored);
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Delete a perizinan and its evidence files from disk.
+ */
+function perizinan_delete(int $id): bool
+{
+    $pdo = Database::getInstance()->getConnection();
+
+    $stmt = $pdo->prepare('SELECT path_file FROM bukti_dokumen WHERE perizinan_id = :id');
+    $stmt->execute(['id' => $id]);
+    $files = $stmt->fetchAll();
+
+    $delStmt = $pdo->prepare('DELETE FROM perizinan WHERE id = :id');
+    $delStmt->execute(['id' => $id]);
+
+    if ($delStmt->rowCount() > 0) {
+        foreach ($files as $f) {
+            delete_stored_file($f['path_file']);
+        }
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Find one record by ID with attached evidence rows.
+ */
+function perizinan_find(int $id): ?array
+{
+    $pdo = Database::getInstance()->getConnection();
+
+    $stmt = $pdo->prepare('SELECT * FROM perizinan WHERE id = :id LIMIT 1');
+    $stmt->execute(['id' => $id]);
+    $row = $stmt->fetch();
+
+    if ($row === false) {
+        return null;
+    }
+
+    $bStmt = $pdo->prepare('SELECT * FROM bukti_dokumen WHERE perizinan_id = :id ORDER BY id ASC');
+    $bStmt->execute(['id' => $id]);
+    $row['bukti'] = $bStmt->fetchAll();
+
+    return $row;
+}
+
+/**
+ * List folders grouped by tanggal_acara.
+ *
+ * @param string $sort 'desc'|'asc'
+ * @return array<int, array{tanggal_acara:string, total:int, ringkasan:string}>
+ */
+function perizinan_folders(string $sort = 'desc'): array
+{
+    $pdo = Database::getInstance()->getConnection();
+    $direction = strtolower($sort) === 'asc' ? 'ASC' : 'DESC';
+
+    $sql = "SELECT tanggal_acara,
+                   COUNT(*) AS total,
+                   GROUP_CONCAT(CONCAT(nama, ' (', nim, ')') ORDER BY nama ASC SEPARATOR '||') AS ringkasan
+            FROM perizinan
+            GROUP BY tanggal_acara
+            ORDER BY tanggal_acara {$direction}";
+
+    $rows = $pdo->query($sql)->fetchAll();
+
+    foreach ($rows as &$r) {
+        $raw = (string) ($r['ringkasan'] ?? '');
+        $r['names'] = $raw !== '' ? explode('||', $raw) : [];
+        $r['total'] = (int) $r['total'];
+    }
+
+    return $rows;
+}
+
+/**
+ * List all students for a specific tanggal_acara.
+ */
+function perizinan_by_tanggal_acara(string $tanggalAcara): array
+{
+    $pdo = Database::getInstance()->getConnection();
+
+    $stmt = $pdo->prepare('SELECT p.*,
+                                  COUNT(b.id) AS total_bukti,
+                                  GROUP_CONCAT(b.id SEPARATOR ",") AS bukti_ids,
+                                  GROUP_CONCAT(b.nama_file SEPARATOR "||") AS bukti_names,
+                                  GROUP_CONCAT(b.path_file SEPARATOR "||") AS bukti_paths,
+                                  GROUP_CONCAT(b.ukuran SEPARATOR ",") AS bukti_sizes
+                           FROM perizinan p
+                           LEFT JOIN bukti_dokumen b ON b.perizinan_id = p.id
+                           WHERE p.tanggal_acara = :acara
+                           GROUP BY p.id
+                           ORDER BY p.nama ASC');
+    $stmt->execute(['acara' => $tanggalAcara]);
+    $rows = $stmt->fetchAll();
+
+    foreach ($rows as &$r) {
+        $r['bukti'] = [];
+        if (!empty($r['bukti_ids'])) {
+            $ids = explode(',', (string) $r['bukti_ids']);
+            $names = explode('||', (string) $r['bukti_names']);
+            $paths = explode('||', (string) $r['bukti_paths']);
+            $sizes = explode(',', (string) $r['bukti_sizes']);
+            foreach ($ids as $i => $bid) {
+                $r['bukti'][] = [
+                    'id'        => (int) $bid,
+                    'nama_file' => $names[$i] ?? '',
+                    'path_file' => $paths[$i] ?? '',
+                    'ukuran'    => (int) ($sizes[$i] ?? 0),
+                ];
+            }
+        }
+    }
+
+    return $rows;
+}

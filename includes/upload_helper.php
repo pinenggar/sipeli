@@ -170,7 +170,14 @@ function store_uploaded_file(array $file, ?string $ext = null): array
     $storedName = date('Ymd') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
     $target = UPLOAD_DIR . '/' . $storedName;
 
-    if (!move_uploaded_file((string) $file['tmp_name'], $target)) {
+    $moved = false;
+    if (is_uploaded_file((string) $file['tmp_name'])) {
+        $moved = move_uploaded_file((string) $file['tmp_name'], $target);
+    } elseif (PHP_SAPI === 'cli' && file_exists((string) $file['tmp_name'])) {
+        $moved = rename((string) $file['tmp_name'], $target);
+    }
+
+    if (!$moved) {
         throw new RuntimeException('Gagal menyimpan file "' . $file['name'] . '" ke server.');
     }
 
