@@ -2,6 +2,9 @@
 .DS_Store
 composer.phar
 
+# Composer dependencies (run: php composer.phar install)
+vendor/
+
 # Runtime uploads (keep the folder, ignore user content)
 uploads/*
 !uploads/index.html
