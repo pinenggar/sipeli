@@ -21,6 +21,11 @@ define('DB_PASS', '');
 // File uploads
 define('UPLOAD_DIR', dirname(__DIR__) . '/uploads');
 define('MAX_FILE_SIZE', 5 * 1024 * 1024); // 5 MB per file
+
+// Scratch space for library internals (DomPDF font subsetting).
+// Apache runs as a different user than the CLI, so sys_get_temp_dir() is not
+// guaranteed to be writable; a project-local directory keeps both paths working.
+define('TMP_DIR', dirname(__DIR__) . '/storage/tmp');
 define('ALLOWED_EXTENSIONS', ['jpg', 'jpeg', 'png', 'doc', 'docx', 'pdf']);
 define('ALLOWED_MIME_TYPES', [
     'image/jpeg' => ['jpg', 'jpeg'],

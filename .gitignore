@@ -1,2 +1,15 @@
 .superpowers/
-vendor/
+.DS_Store
+composer.phar
+
+# Runtime uploads (keep the folder, ignore user content)
+uploads/*
+!uploads/index.html
+!uploads/.htaccess
+
+# Scratch space
+storage/tmp/*
+!storage/tmp/.htaccess
+
+# Local environment overrides
+.env
