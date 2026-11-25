@@ -470,3 +470,157 @@ function perizinan_search(array $filters): array
 
     return $rows;
 }
+
+/**
+ * Build a period WHERE clause on tanggal_acara from dari/sampai filters.
+ *
+ * @param array{dari?:string, sampai?:string} $filters
+ * @return array{0:string, 1:array<string, string>}
+ */
+function perizinan_period_where(array $filters): array
+{
+    $conditions = [];
+    $params = [];
+
+    $dari = trim((string) ($filters['dari'] ?? ''));
+    if ($dari !== '') {
+        $conditions[] = 'tanggal_acara >= :p_dari';
+        $params['p_dari'] = $dari;
+    }
+
+    $sampai = trim((string) ($filters['sampai'] ?? ''));
+    if ($sampai !== '') {
+        $conditions[] = 'tanggal_acara <= :p_sampai';
+        $params['p_sampai'] = $sampai;
+    }
+
+    return [$conditions !== [] ? 'WHERE ' . implode(' AND ', $conditions) : '', $params];
+}
+
+/**
+ * Summary metrics for the rekap page.
+ *
+ * @param array{dari?:string, sampai?:string} $filters
+ * @return array{total_izin:int, total_acara:int, total_mahasiswa:int, rata_rata:float}
+ */
+function perizinan_rekap_metrics(array $filters = []): array
+{
+    $pdo = Database::getInstance()->getConnection();
+    [$whereSql, $params] = perizinan_period_where($filters);
+
+    $stmt = $pdo->prepare("SELECT COUNT(*) AS total_izin,
+                                  COUNT(DISTINCT tanggal_acara) AS total_acara,
+                                  COUNT(DISTINCT nim) AS total_mahasiswa
+                           FROM perizinan
+                           {$whereSql}");
+    $stmt->execute($params);
+    $row = $stmt->fetch() ?: [];
+
+    $totalIzin = (int) ($row['total_izin'] ?? 0);
+    $totalAcara = (int) ($row['total_acara'] ?? 0);
+
+    return [
+        'total_izin'      => $totalIzin,
+        'total_acara'     => $totalAcara,
+        'total_mahasiswa' => (int) ($row['total_mahasiswa'] ?? 0),
+        'rata_rata'       => $totalAcara > 0 ? round($totalIzin / $totalAcara, 1) : 0.0,
+    ];
+}
+
+/**
+ * Rank students by how often they requested permission.
+ *
+ * @param array{dari?:string, sampai?:string} $filters
+ * @return array<int, array{nim:string, nama:string, frekuensi:int, tanggal_list:array<int,string>}>
+ */
+function perizinan_frekuensi_mahasiswa(array $filters = [], int $limit = 10): array
+{
+    $pdo = Database::getInstance()->getConnection();
+    [$whereSql, $params] = perizinan_period_where($filters);
+
+    $limit = max(1, $limit);
+
+    $sql = "SELECT nim,
+                   MAX(nama) AS nama,
+                   COUNT(*) AS frekuensi,
+                   GROUP_CONCAT(DISTINCT tanggal_acara ORDER BY tanggal_acara DESC SEPARATOR '||') AS tanggal_raw
+            FROM perizinan
+            {$whereSql}
+            GROUP BY nim
+            ORDER BY frekuensi DESC, nama ASC
+            LIMIT {$limit}";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+
+    foreach ($rows as &$r) {
+        $raw = (string) ($r['tanggal_raw'] ?? '');
+        $r['frekuensi'] = (int) $r['frekuensi'];
+        $r['tanggal_list'] = $raw !== '' ? explode('||', $raw) : [];
+        unset($r['tanggal_raw']);
+    }
+
+    return $rows;
+}
+
+/**
+ * Permits grouped per event date, ascending, with bar percentage.
+ *
+ * @param array{dari?:string, sampai?:string} $filters
+ * @return array<int, array{tanggal_acara:string, total:int, persen:float}>
+ */
+function perizinan_statistik_tanggal(array $filters = []): array
+{
+    $pdo = Database::getInstance()->getConnection();
+    [$whereSql, $params] = perizinan_period_where($filters);
+
+    $stmt = $pdo->prepare("SELECT tanggal_acara, COUNT(*) AS total
+                           FROM perizinan
+                           {$whereSql}
+                           GROUP BY tanggal_acara
+                           ORDER BY tanggal_acara ASC");
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+
+    $max = 0;
+    foreach ($rows as $r) {
+        $max = max($max, (int) $r['total']);
+    }
+
+    foreach ($rows as &$r) {
+        $r['total'] = (int) $r['total'];
+        $r['persen'] = $max > 0 ? round(($r['total'] / $max) * 100, 1) : 0.0;
+    }
+
+    return $rows;
+}
+
+/**
+ * Full permit rows for the rekap table, newest event first.
+ *
+ * @param array{dari?:string, sampai?:string} $filters
+ * @return array<int, array<string, mixed>>
+ */
+function perizinan_rekap_rows(array $filters = []): array
+{
+    $pdo = Database::getInstance()->getConnection();
+    [$whereSql, $params] = perizinan_period_where($filters);
+
+    $sql = "SELECT p.*, COUNT(b.id) AS total_bukti
+            FROM perizinan p
+            LEFT JOIN bukti_dokumen b ON b.perizinan_id = p.id
+            {$whereSql}
+            GROUP BY p.id
+            ORDER BY p.tanggal_acara DESC, p.nama ASC";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+
+    foreach ($rows as &$r) {
+        $r['total_bukti'] = (int) $r['total_bukti'];
+    }
+
+    return $rows;
+}
