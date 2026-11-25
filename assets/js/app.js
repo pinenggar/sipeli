@@ -266,10 +266,97 @@
         });
     }
 
+    /* ---------- Bukti modal viewer ---------- */
+    function initBuktiModal() {
+        var modal = document.getElementById('modal-bukti');
+        if (!modal) return;
+
+        var listEl = modal.querySelector('[data-bukti-list]');
+        var subjectEl = modal.querySelector('[data-bukti-subject]');
+
+        document.addEventListener('click', function (event) {
+            var chip = event.target.closest('[data-modal-open="modal-bukti"]');
+            if (!chip) return;
+
+            var raw = chip.getAttribute('data-bukti');
+            var title = chip.getAttribute('data-title') || 'Mahasiswa';
+            if (subjectEl) subjectEl.textContent = 'Berkas izin: ' + title;
+
+            if (!listEl) return;
+            listEl.innerHTML = '';
+
+            var items = [];
+            try {
+                items = JSON.parse(raw || '[]');
+            } catch (e) {
+                items = [];
+            }
+
+            if (items.length === 0) {
+                var emptyLi = document.createElement('li');
+                emptyLi.className = 'file-row';
+                emptyLi.textContent = 'Tidak ada file bukti.';
+                listEl.appendChild(emptyLi);
+                return;
+            }
+
+            items.forEach(function (item) {
+                var ext = (item.nama.split('.').pop() || '').toLowerCase();
+                var canPreview = ['jpg', 'jpeg', 'png', 'pdf'].indexOf(ext) !== -1;
+
+                var li = document.createElement('li');
+                li.className = 'file-row';
+
+                var ic = document.createElement('span');
+                ic.className = 'f-ic';
+                ic.textContent = ext.slice(0, 4);
+
+                var meta = document.createElement('span');
+                meta.className = 'f-meta';
+
+                var nm = document.createElement('span');
+                nm.className = 'f-name';
+                nm.textContent = item.nama;
+
+                var sz = document.createElement('span');
+                sz.className = 'f-size';
+                sz.textContent = item.ukuran;
+
+                meta.appendChild(nm);
+                meta.appendChild(sz);
+
+                var actions = document.createElement('span');
+                actions.className = 'actions-inline';
+
+                if (canPreview) {
+                    var prevLink = document.createElement('a');
+                    prevLink.href = item.preview;
+                    prevLink.target = '_blank';
+                    prevLink.rel = 'noopener';
+                    prevLink.className = 'btn btn-secondary btn-sm';
+                    prevLink.textContent = 'Buka';
+                    actions.appendChild(prevLink);
+                }
+
+                var dlLink = document.createElement('a');
+                dlLink.href = item.url;
+                dlLink.className = 'btn btn-secondary btn-sm';
+                dlLink.textContent = 'Unduh';
+                actions.appendChild(dlLink);
+
+                li.appendChild(ic);
+                li.appendChild(meta);
+                li.appendChild(actions);
+                listEl.appendChild(li);
+            });
+        });
+    }
+
     /* ---------- Boot ---------- */
     function boot() {
         initToasts();
         initModals();
+        initBuktiModal();
         initDeleteConfirm();
         initDropzones();
         initFileRemoveToggles();

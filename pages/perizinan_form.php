@@ -5,6 +5,7 @@
 
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/perizinan_repo.php';
+require_once __DIR__ . '/../includes/icons.php';
 
 require_login();
 

@@ -259,6 +259,28 @@ function perizinan_folders(string $sort = 'desc'): array
 }
 
 /**
+ * Global counters used by the dashboard header tiles.
+ *
+ * @return array{total_folders:int, total_izin:int, total_bukti:int, total_mahasiswa:int}
+ */
+function perizinan_totals(): array
+{
+    $pdo = Database::getInstance()->getConnection();
+
+    $folders = (int) $pdo->query('SELECT COUNT(DISTINCT tanggal_acara) FROM perizinan')->fetchColumn();
+    $izin = (int) $pdo->query('SELECT COUNT(*) FROM perizinan')->fetchColumn();
+    $bukti = (int) $pdo->query('SELECT COUNT(*) FROM bukti_dokumen')->fetchColumn();
+    $mahasiswa = (int) $pdo->query('SELECT COUNT(DISTINCT nim) FROM perizinan')->fetchColumn();
+
+    return [
+        'total_folders'   => $folders,
+        'total_izin'      => $izin,
+        'total_bukti'     => $bukti,
+        'total_mahasiswa' => $mahasiswa,
+    ];
+}
+
+/**
  * List all students for a specific tanggal_acara.
  */
 function perizinan_by_tanggal_acara(string $tanggalAcara): array
