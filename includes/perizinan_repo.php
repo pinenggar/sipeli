@@ -321,3 +321,152 @@ function perizinan_by_tanggal_acara(string $tanggalAcara): array
 
     return $rows;
 }
+
+/**
+ * Distinct event dates for filter dropdowns (newest first).
+ *
+ * @return array<int, string>
+ */
+function perizinan_event_dates(): array
+{
+    $pdo = Database::getInstance()->getConnection();
+    return $pdo->query('SELECT DISTINCT tanggal_acara FROM perizinan ORDER BY tanggal_acara DESC')
+        ->fetchAll(PDO::FETCH_COLUMN);
+}
+
+/**
+ * Search and filter perizinan records.
+ *
+ * @param array{q?:string, tanggal_acara?:string, dari?:string, sampai?:string} $filters
+ * @return array<int, array<string, mixed>>
+ */
+function perizinan_search(array $filters): array
+{
+    $pdo = Database::getInstance()->getConnection();
+
+    $conditions = [];
+    $params = [];
+
+    // 1. Free-text keyword across nama, nim, alasan, and dates
+    $q = trim((string) ($filters['q'] ?? ''));
+    if ($q !== '') {
+        $like = '%' . $q . '%';
+
+        // Native prepares disallow reusing a named placeholder, so bind one per column.
+        $params['q_nama'] = $like;
+        $params['q_nim'] = $like;
+        $params['q_alasan'] = $like;
+        $params['q_tacara'] = $like;
+        $params['q_tizin'] = $like;
+
+        $textConds = [
+            'p.nama LIKE :q_nama',
+            'p.nim LIKE :q_nim',
+            'p.alasan LIKE :q_alasan',
+            'CAST(p.tanggal_acara AS CHAR) LIKE :q_tacara',
+            'CAST(p.tanggal_izin AS CHAR) LIKE :q_tizin',
+        ];
+
+        $monthMap = [
+            'januari' => 1, 'februari' => 2, 'maret' => 3, 'april' => 4,
+            'mei' => 5, 'juni' => 6, 'juli' => 7, 'agustus' => 8,
+            'september' => 9, 'oktober' => 10, 'november' => 11, 'desember' => 12,
+        ];
+
+        $lowerQ = mb_strtolower($q, 'UTF-8');
+        foreach ($monthMap as $monthName => $monthNum) {
+            if (!str_contains($lowerQ, $monthName)) {
+                continue;
+            }
+
+            $monthKeyA = 'q_month_acara_' . $monthNum;
+            $monthKeyI = 'q_month_izin_' . $monthNum;
+            $params[$monthKeyA] = $monthNum;
+            $params[$monthKeyI] = $monthNum;
+
+            $dateSubConds = [
+                "(MONTH(p.tanggal_acara) = :{$monthKeyA} OR MONTH(p.tanggal_izin) = :{$monthKeyI})",
+            ];
+
+            if (preg_match('/\b(\d{1,2})\b/', $lowerQ, $dayMatch)) {
+                $dayKeyA = 'q_day_acara_' . $monthNum;
+                $dayKeyI = 'q_day_izin_' . $monthNum;
+                $params[$dayKeyA] = (int) $dayMatch[1];
+                $params[$dayKeyI] = (int) $dayMatch[1];
+                $dateSubConds[] = "(DAY(p.tanggal_acara) = :{$dayKeyA} OR DAY(p.tanggal_izin) = :{$dayKeyI})";
+            }
+
+            if (preg_match('/\b(20\d\d)\b/', $lowerQ, $yearMatch)) {
+                $yearKeyA = 'q_year_acara_' . $monthNum;
+                $yearKeyI = 'q_year_izin_' . $monthNum;
+                $params[$yearKeyA] = (int) $yearMatch[1];
+                $params[$yearKeyI] = (int) $yearMatch[1];
+                $dateSubConds[] = "(YEAR(p.tanggal_acara) = :{$yearKeyA} OR YEAR(p.tanggal_izin) = :{$yearKeyI})";
+            }
+
+            $textConds[] = '(' . implode(' AND ', $dateSubConds) . ')';
+            break;
+        }
+
+        $conditions[] = '(' . implode(' OR ', $textConds) . ')';
+    }
+
+    // 2. Exact event date
+    $acara = trim((string) ($filters['tanggal_acara'] ?? ''));
+    if ($acara !== '') {
+        $conditions[] = 'p.tanggal_acara = :f_acara';
+        $params['f_acara'] = $acara;
+    }
+
+    // 3. Tanggal izin range (inclusive)
+    $dari = trim((string) ($filters['dari'] ?? ''));
+    if ($dari !== '') {
+        $conditions[] = 'p.tanggal_izin >= :f_dari';
+        $params['f_dari'] = $dari;
+    }
+
+    $sampai = trim((string) ($filters['sampai'] ?? ''));
+    if ($sampai !== '') {
+        $conditions[] = 'p.tanggal_izin <= :f_sampai';
+        $params['f_sampai'] = $sampai;
+    }
+
+    $whereSql = $conditions !== [] ? 'WHERE ' . implode(' AND ', $conditions) : '';
+
+    $sql = "SELECT p.*,
+                   COUNT(b.id) AS total_bukti,
+                   GROUP_CONCAT(b.id SEPARATOR ',') AS bukti_ids,
+                   GROUP_CONCAT(b.nama_file SEPARATOR '||') AS bukti_names,
+                   GROUP_CONCAT(b.path_file SEPARATOR '||') AS bukti_paths,
+                   GROUP_CONCAT(b.ukuran SEPARATOR ',') AS bukti_sizes
+            FROM perizinan p
+            LEFT JOIN bukti_dokumen b ON b.perizinan_id = p.id
+            {$whereSql}
+            GROUP BY p.id
+            ORDER BY p.tanggal_acara DESC, p.nama ASC";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+
+    foreach ($rows as &$r) {
+        $r['total_bukti'] = (int) $r['total_bukti'];
+        $r['bukti'] = [];
+        if (!empty($r['bukti_ids'])) {
+            $ids = explode(',', (string) $r['bukti_ids']);
+            $names = explode('||', (string) $r['bukti_names']);
+            $paths = explode('||', (string) $r['bukti_paths']);
+            $sizes = explode(',', (string) $r['bukti_sizes']);
+            foreach ($ids as $i => $bid) {
+                $r['bukti'][] = [
+                    'id'        => (int) $bid,
+                    'nama_file' => $names[$i] ?? '',
+                    'path_file' => $paths[$i] ?? '',
+                    'ukuran'    => (int) ($sizes[$i] ?? 0),
+                ];
+            }
+        }
+    }
+
+    return $rows;
+}
