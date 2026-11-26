@@ -1,6 +1,6 @@
 <?php
 /**
- * Master Test Runner for SIPERI.
+ * Master Test Runner for SIPELI.
  * Executes all automated unit, integration, and feature test suites sequentially.
  *
  * Run: /Applications/XAMPP/xamppfiles/bin/php tests/run_all_tests.php
@@ -22,7 +22,7 @@ $suites = [
 ];
 
 echo "==================================================================\n";
-echo "  SIPERI — Master Test Suite Runner\n";
+echo "  SIPELI — Master Test Suite Runner\n";
 echo "  Sistem Pendataan Perizinan Kaderisasi Informatika\n";
 echo "==================================================================\n\n";
 

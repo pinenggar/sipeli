@@ -1,10 +1,10 @@
 <?php
 /**
  * Application Configuration
- * SIPERI — Sistem Pendataan Perizinan Kaderisasi Informatika
+ * SIPELI — Sistem Pendataan Perizinan Kaderisasi Informatika
  */
 
-define('APP_NAME', 'SIPERI');
+define('APP_NAME', 'SIPELI');
 define('APP_SUBTITLE', 'Kaderisasi Informatika');
 define('APP_VERSION', '1.0');
 

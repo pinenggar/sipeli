@@ -1,4 +1,4 @@
--- Database schema: Aplikasi Pendataan Perizinan Kaderisasi Informatika (SIPERI)
+-- Database schema: Aplikasi Pendataan Perizinan Kaderisasi Informatika (SIPELI)
 -- Charset: utf8mb4
 
 CREATE TABLE IF NOT EXISTS `admin` (

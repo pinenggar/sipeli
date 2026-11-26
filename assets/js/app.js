@@ -1,5 +1,5 @@
 /* ============================================================
-   SIPERI — UI interactions (vanilla JS, no dependencies)
+   SIPELI — UI interactions (vanilla JS, no dependencies)
    ============================================================ */
 (function () {
     'use strict';
@@ -371,5 +371,5 @@
         boot();
     }
 
-    window.SIPERI = { openModal: openModal, closeModal: closeModal };
+    window.SIPELI = { openModal: openModal, closeModal: closeModal };
 })();

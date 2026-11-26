@@ -1,4 +1,4 @@
-# SIPERI — Sistem Pendataan Perizinan Kaderisasi Informatika
+# SIPELI — Sistem Pendataan Perizinan Kaderisasi Informatika
 
 Aplikasi web untuk mengelola perizinan mahasiswa pada rangkaian acara kaderisasi
 Himpunan Mahasiswa Informatika. Setiap tanggal acara disimpan sebagai **folder arsip**
@@ -346,7 +346,7 @@ tar -xzf backup_uploads_20261125.tar.gz -C /
 
 ```bash
 cd /Applications/XAMPP/xamppfiles/htdocs/projekPeli
-tar -czf backup_siperi_$(date +%Y%m%d).tar.gz \
+tar -czf backup_sipeli_$(date +%Y%m%d).tar.gz \
   --exclude=vendor --exclude=storage/tmp \
   config includes pages assets database uploads index.php composer.json composer.lock
 ```

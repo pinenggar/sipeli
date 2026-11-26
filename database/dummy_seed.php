@@ -1,6 +1,6 @@
 <?php
 /**
- * Realistic dummy data seeder for SIPERI.
+ * Realistic dummy data seeder for SIPELI.
  * Populates 3 event dates with 11 distinct student permits and realistic dummy evidence files.
  *
  * Run: /Applications/XAMPP/xamppfiles/bin/php database/dummy_seed.php
@@ -15,7 +15,7 @@ require_once $root . '/includes/upload_helper.php';
 
 $pdo = Database::getInstance()->getConnection();
 
-echo "== SIPERI Dummy Data Seeder ==\n";
+echo "== SIPELI Dummy Data Seeder ==\n";
 
 // Ensure uploads folder and dummy helper files exist
 if (!is_dir(UPLOAD_DIR)) {

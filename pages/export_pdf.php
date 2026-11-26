@@ -73,7 +73,7 @@ $color = [0.4, 0.45, 0.55]; // Muted slate color
 // Footer text centered at the bottom of every page
 $pageWidth = $canvas->get_width();
 $pageHeight = $canvas->get_height();
-$footerText = 'SIPERI Kaderisasi Informatika — Halaman {PAGE_NUM} dari {PAGE_COUNT}';
+$footerText = 'SIPELI Kaderisasi Informatika — Halaman {PAGE_NUM} dari {PAGE_COUNT}';
 
 $canvas->page_text(
     ($pageWidth / 2) - 130,

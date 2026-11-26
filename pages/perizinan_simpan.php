@@ -40,7 +40,7 @@ $files = normalize_files_array($_FILES['bukti'] ?? []);
 try {
     $result = perizinan_save($payload, $files, $removeFileIds, $isEdit ? $id : null);
 } catch (Throwable $e) {
-    error_log('[SIPERI] perizinan_save failed: ' . $e->getMessage());
+    error_log('[SIPELI] perizinan_save failed: ' . $e->getMessage());
     flash('error', 'Terjadi kesalahan saat menyimpan data. Silakan coba lagi.');
     $_SESSION['_old_input'] = $payload;
     $redirect = url('pages/perizinan_form.php');

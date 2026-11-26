@@ -139,7 +139,7 @@ Sesuai PRD §7, dengan tambahan kecil:
 
 ### 7.6 Default yang Dipilih Builder
 - Admin default: `admin` / `admin123` (ditampilkan di README; disarankan ganti).
-- Nama aplikasi: **SIPERI** — Sistem Pendataan Perizinan Kaderisasi (dengan subtitle "Informatika").
+- Nama aplikasi: **SIPELI** — Sistem Pendataan Perizinan Kaderisasi (dengan subtitle "Informatika").
 - Tidak ada pagination; data mingguan diasumsikan < 500 baris. Pencarian memakai `LIKE`.
 - Preview bukti: gambar & PDF tampil inline; doc/docx hanya unduh.
 - Audit log, backup 1-klik, filter angkatan: tidak dibuat sekarang (future improvements).

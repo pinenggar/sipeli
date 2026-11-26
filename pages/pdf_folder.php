@@ -200,9 +200,9 @@ HTML;
                     <strong>Catatan:</strong> Data di atas merupakan perizinan sah yang telah diverifikasi oleh panitia kaderisasi beserta dokumen bukti yang tersimpan dalam sistem.
                 </td>
                 <td style="width: 40%; text-align: right; vertical-align: top;">
-                    <div class="muted">Penanggung Jawab Kaderisasi,</div>
+                    <div class="muted">TEP Kelompok Belgica,</div>
                     <div style="height: 38px;"></div>
-                    <div><strong>Sie Perizinan &amp; Presensi</strong></div>
+                    <div><strong>Pelita SHangar</strong></div>
                 </td>
             </tr>
         </table>
