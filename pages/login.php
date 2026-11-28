@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Masuk — <?= e(APP_NAME) ?></title>
-    <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>">
+    <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>?v=<?= @filemtime(__DIR__ . '/../assets/css/app.css') ?>">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
 </head>
 <body class="auth-body">
@@ -83,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="field">
                     <label for="username">Username</label>
                     <input type="text" id="username" name="username" value="<?= e($username) ?>"
-                           placeholder="admin" required autofocus autocomplete="username">
+                           placeholder="Masukkan username" required autofocus autocomplete="username">
                 </div>
 
                 <div class="field">
@@ -98,8 +98,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 <button type="submit" class="btn btn-primary btn-block">Masuk</button>
             </form>
-
-            <p class="auth-hint">Default: <code>admin</code> / <code>admin123</code> — segera ganti setelah dipakai.</p>
         </div>
     </div>
     <script src="<?= e(url('assets/js/app.js')) ?>"></script>
